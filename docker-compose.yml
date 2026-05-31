@@ -1,0 +1,79 @@
+services:
+  postgres-inventory:
+    image: postgres:15-alpine
+    container_name: postgres-inventory
+    environment:
+      POSTGRES_DB: inventory_db
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: password
+    ports:
+      - "5431:5432"
+    volumes:
+      - postgres_inventory_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U user -d inventory_db"]
+      interval: 3s
+      timeout: 3s
+      retries: 5
+
+  postgres-reservation:
+    image: postgres:15-alpine
+    container_name: postgres-reservation
+    environment:
+      POSTGRES_DB: reservation_db
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_reservation_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U user -d reservation_db"]
+      interval: 3s
+      timeout: 3s
+      retries: 5
+
+  redis-distributed-lock:
+    image: redis:7-alpine
+    container_name: redis-distributed-lock
+    ports:
+      - "6379:6379"
+
+  inventory-service:
+    build:
+      context: .
+      dockerfile: inventory-service/Dockerfile
+    container_name: inventory-service
+    ports:
+      - "8081:8081"
+    environment:
+      SPRING_DATASOURCE_HOST: postgres-inventory
+      SPRING_DATASOURCE_PORT: 5432
+      SPRING_DATA_REDIS_HOST: redis-distributed-lock
+      SPRING_DATA_REDIS_PORT: 6379
+    depends_on:
+      postgres-inventory:
+        condition: service_healthy
+      redis-distributed-lock:
+        condition: service_started
+
+  reservation-service:
+    build:
+      context: .
+      dockerfile: reservation-service/Dockerfile
+    container_name: reservation-service
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_DATASOURCE_HOST: postgres-reservation
+      SPRING_DATASOURCE_PORT: 5432
+      SERVICES_INVENTORY_URL: http://inventory-service:8081
+    depends_on:
+      postgres-reservation:
+        condition: service_healthy
+      inventory-service:
+        condition: service_started
+
+volumes:
+  postgres_inventory_data:
+  postgres_reservation_data:
