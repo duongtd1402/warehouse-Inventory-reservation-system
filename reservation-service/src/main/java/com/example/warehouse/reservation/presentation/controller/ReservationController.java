@@ -59,12 +59,6 @@ public class ReservationController {
         return ResponseEntity.ok(ApiResponse.success(mapToDetailsDto(reservation)));
     }
 
-    @GetMapping("/inventory/{sku}")
-    public ResponseEntity<ApiResponse<com.example.warehouse.reservation.application.dto.InventoryStockDto>> getStock(@PathVariable("sku") String sku) {
-        com.example.warehouse.reservation.application.dto.InventoryStockDto stock = reservationService.getStock(sku);
-        return ResponseEntity.ok(ApiResponse.success(stock));
-    }
-
     private ReservationDetailsDto mapToDetailsDto(com.example.warehouse.reservation.domain.model.Reservation reservation) {
         List<ReservationItemDto> itemDtos = reservation.getItems().stream()
                 .map(item -> new ReservationItemDto(item.getSku(), item.getQuantity()))

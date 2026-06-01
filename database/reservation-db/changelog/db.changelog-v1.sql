@@ -18,3 +18,6 @@ CREATE TABLE reservation_items (
 );
 
 CREATE INDEX idx_reservations_order_id ON reservations(order_id);
+--rollback DROP INDEX idx_reservations_order_id;
+--rollback DROP TABLE reservation_items;
+--rollback DROP TABLE reservations;

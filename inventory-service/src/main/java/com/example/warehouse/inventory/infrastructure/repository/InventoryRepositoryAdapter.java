@@ -29,14 +29,24 @@ public class InventoryRepositoryAdapter implements InventoryRepositoryPort {
 
     @Override
     public void save(Inventory inventory) {
-        InventoryEntity entity = new InventoryEntity(
-                inventory.getSku(),
-                inventory.getTotalStock(),
-                inventory.getAvailableStock(),
-                inventory.getReservedStock(),
-                inventory.getVersion()
-        );
-        jpaInventoryRepository.save(entity);
+        Optional<InventoryEntity> existingOpt = jpaInventoryRepository.findById(inventory.getSku());
+
+        if (existingOpt.isPresent()) {
+            InventoryEntity existing = existingOpt.get();
+            existing.setTotalStock(inventory.getTotalStock());
+            existing.setAvailableStock(inventory.getAvailableStock());
+            existing.setReservedStock(inventory.getReservedStock());
+            jpaInventoryRepository.save(existing);
+        } else {
+            InventoryEntity entity = new InventoryEntity(
+                    inventory.getSku(),
+                    inventory.getTotalStock(),
+                    inventory.getAvailableStock(),
+                    inventory.getReservedStock(),
+                    inventory.getVersion()
+            );
+            jpaInventoryRepository.save(entity);
+        }
     }
 
     @Override

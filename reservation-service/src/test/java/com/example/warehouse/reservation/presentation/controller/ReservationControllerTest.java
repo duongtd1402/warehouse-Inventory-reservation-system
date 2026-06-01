@@ -114,18 +114,4 @@ class ReservationControllerTest {
                 .andExpect(jsonPath("$.data.status").value("CANCELLED"))
                 .andExpect(jsonPath("$.error").isEmpty());
     }
-
-    @Test
-    void getStock_shouldReturn200AndStockDto() throws Exception {
-        InventoryStockDto stockDto = new InventoryStockDto("A100", 100, 95, 5);
-        when(reservationService.getStock("A100")).thenReturn(stockDto);
-
-        mockMvc.perform(get("/api/v1/inventory/A100"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.sku").value("A100"))
-                .andExpect(jsonPath("$.data.totalStock").value(100))
-                .andExpect(jsonPath("$.data.availableStock").value(95))
-                .andExpect(jsonPath("$.data.reservedStock").value(5))
-                .andExpect(jsonPath("$.error").isEmpty());
-    }
 }

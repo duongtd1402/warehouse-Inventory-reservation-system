@@ -4,6 +4,7 @@ WORKDIR /app
 COPY pom.xml .
 COPY inventory-service/pom.xml inventory-service/
 COPY reservation-service/pom.xml reservation-service/
+COPY api-gateway/pom.xml api-gateway/
 # Cache dependencies
 RUN mvn dependency:go-offline -B -pl reservation-service -am
 # Copy source

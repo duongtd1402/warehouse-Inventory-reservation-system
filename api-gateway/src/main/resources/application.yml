@@ -1,0 +1,21 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: api-gateway
+  cloud:
+    compatibility-verifier:
+      enabled: false
+    gateway:
+      routes:
+        - id: reservation-service-route
+          uri: ${RESERVATION_SERVICE_URL:http://localhost:8082}
+          predicates:
+            - Path=/api/v1/reservations/**
+        - id: inventory-service-route
+          uri: ${INVENTORY_SERVICE_URL:http://localhost:8081}
+          predicates:
+            - Path=/api/v1/inventory/**
+          filters:
+            - RewritePath=/api/v1/inventory/(?<segment>.*), /api/internal/inventory/$\{segment}

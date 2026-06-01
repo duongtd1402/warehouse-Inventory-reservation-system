@@ -50,22 +50,33 @@ public class ReservationRepositoryAdapter implements ReservationRepositoryPort {
     @Override
     public void save(Reservation reservation) {
         UUID uuid = UUID.fromString(reservation.getId());
-        ReservationEntity entity = new ReservationEntity(
-                uuid,
-                reservation.getOrderId(),
-                reservation.getStatus(),
-                reservation.getCreatedAt()
-        );
 
-        List<ReservationItemEntity> itemEntities = reservation.getItems().stream()
-                .map(domainItem -> new ReservationItemEntity(
-                        entity,
-                        domainItem.getSku(),
-                        domainItem.getQuantity()
-                ))
-                .toList();
-        entity.setItems(itemEntities);
+        Optional<ReservationEntity> existingEntityOpt = jpaReservationRepository.findById(uuid);
 
-        jpaReservationRepository.save(entity);
+        if (existingEntityOpt.isPresent()) {
+            // OPTIMIZED UPDATE FLOW (CONFIRM / CANCEL)
+            ReservationEntity existingEntity = existingEntityOpt.get();
+            existingEntity.setStatus(reservation.getStatus()); // Only update status, preserving the items collection
+            jpaReservationRepository.save(existingEntity);
+        } else {
+            // CREATION FLOW
+            ReservationEntity entity = new ReservationEntity(
+                    uuid,
+                    reservation.getOrderId(),
+                    reservation.getStatus(),
+                    reservation.getCreatedAt()
+            );
+
+            List<ReservationItemEntity> itemEntities = reservation.getItems().stream()
+                    .map(domainItem -> new ReservationItemEntity(
+                            entity,
+                            domainItem.getSku(),
+                            domainItem.getQuantity()
+                    ))
+                    .toList();
+            entity.setItems(itemEntities);
+
+            jpaReservationRepository.save(entity);
+        }
     }
 }
