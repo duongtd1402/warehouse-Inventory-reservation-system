@@ -1,41 +1,43 @@
 # Warehouse Inventory Reservation System
 
-A high-concurrency, horizontally scalable warehouse inventory reservation system simulating real logistics systems. Built using **Microservices** and **Clean Architecture (DDD Style)** to guarantee zero overselling (**No Overselling**) and complete transaction tracking.
+A high-concurrency, horizontally scalable warehouse inventory reservation system simulating real logistics systems. Built using **Microservices**, **Spring Cloud Gateway**, and **Clean Architecture (DDD Style)** to guarantee zero overselling (**No Overselling**) and complete transaction tracking.
 
 ---
 
 ## 1. System Design & Architecture
 The system incorporates enterprise-grade software engineering best practices:
-1.  **Microservices Architecture (Loose Coupling):** Decomposed into two independent services:
-    *   `inventory-service` (Port 8081): Manages warehouse physical stocks, protected by high-performance distributed locks.
-    *   `reservation-service` (Port 8080): Governs reservation lifecycles and transactions.
-2.  **API Gateway / BFF (Backends-for-Frontends) Pattern:** The `reservation-service` acts as the single gateway for clients on port **8080**. It handles reservation logic natively and routes stock inquiries to the internal `inventory-service` transparently.
+1.  **Microservices Architecture (Loose Coupling):** Decomposed into three independent services:
+    *   `api-gateway` (Port 8080): Unified edge service that handles all public client requests and routes them.
+    *   `inventory-service` (Port 8081): Manages warehouse physical stocks (SKUs), protected by high-performance distributed locks.
+    *   `reservation-service` (Port 8082): Governs reservation lifecycles and transactions.
+2.  **API Gateway Pattern (Spring Cloud Gateway):** A dedicated, standalone `api-gateway` acts as the single public entrypoint on port **8080**. It uses non-blocking routing and native `RewritePath` filters to seamlessly map `/api/v1/inventory/{sku}` to `/api/internal/inventory/{sku}` on the internal `inventory-service`. This completely separates edge routing from business services (SRP compliant).
 3.  **Clean Architecture (DDD Style):** Packages are strictly layered into `domain`, `application`, `infrastructure`, and `presentation`. The core Domain models are completely pure and free of framework/ORM dependencies.
-4.  **Database-per-Service (Liquibase SQL-only):** Each service has its own dedicated PostgreSQL database instance. All database schema migrations are managed via **Liquibase SQL-only Formatted Changesets (`.sql`)**. No XML configuration is used.
-5.  **Spring 6 RestClient (Resilient HTTP):** Outbound communication from `reservation-service` to `inventory-service` is made synchronously using Spring 3.x Native Fluent `RestClient`, optimized with connection pooling and timeouts.
+4.  **Decoupled Database-per-Service & Containerized Migrations:** Each microservice manages its own isolated PostgreSQL database instance (`inventory_db` on port 5431, `reservation_db` on port 5432). Database migrations are completely removed from application resource JARs and are executed by standalone containerized Liquibase runners (`inventory-db-migration` and `reservation-db-migration`) during orchestration, using XML master indices with separate SQL schema (DDL) and seed data (DML) files with explicit rollback paths.
+5.  **Spring 6 RestClient (Resilient HTTP):** Outbound communication from `reservation-service` to `inventory-service` is made synchronously using Spring 3.x Native Fluent `RestClient`, optimized with connection pooling and timeouts (3s connect / 5s read).
 6.  **No Overselling (Distributed Lock + Atomic SQL):**
-    *   **Deadlock Prevention:** Skus in a reservation request are sorted alphabetically before lock acquisition.
+    *   **Deadlock Prevention:** SKUs in a reservation request are sorted alphabetically before lock acquisition.
     *   **MultiLock:** Uses **Redisson MultiLock** to acquire distributed locks across multiple SKU keys on Redis concurrently.
     *   **Atomic CSD Updates:** Stock is updated atomically inside the database engine using row-level locking SQL:
         `UPDATE inventory SET available_stock = available_stock - :quantity, reserved_stock = reserved_stock + :quantity WHERE sku = :sku AND available_stock >= :quantity;`
 7.  **Design Patterns:**
-    *   **State Pattern:** Manages reservation state transition lifecycles (`PENDING` -> `CONFIRMED` or `CANCELLED`).
-    *   **Factory Pattern:** Safely initializes `Reservation` aggregates with validation and UUIDs.
+    *   **State Pattern with Stateless Singletons:** Manages reservation state transition lifecycles (`PENDING` -> `CONFIRMED` or `CANCELLED`) using stateless singleton instances to avoid heap allocation overhead.
+    *   **Factory Pattern with IoC Dependency Injection:** `ReservationFactory` is a domain interface with a bean implementation (`ReservationFactoryImpl`) registered via `DomainConfig` in the infrastructure layer to keep the domain pure while allowing test mocking and IoC container injection.
     *   **Adapter Pattern:** Bridges ports (interfaces) in domain/application layers with database ORM adapters and HTTP client wrappers.
 
 ---
 
 ## 2. Quick Start Guide (Docker Compose)
 
-The environment bundles PostgreSQL x2, Redis, Liquibase migrations, and both Spring Boot Microservices. Start the entire cluster with a single command:
+The environment bundles PostgreSQL x2, Redis, standalone Liquibase migration containers, Spring Cloud Gateway, and both Spring Boot Microservices. Start the entire cluster with a single command:
 
 ```bash
 docker compose down -v && docker compose up --build
 ```
 
 Once successfully started:
-*   `reservation-service` (Public Entrypoint) listens at: `http://localhost:8080`
-*   `inventory-service` (Internal Service) listens at: `http://localhost:8081`
+*   `api-gateway` (Public Edge Gateway) listens at: `http://localhost:8080`
+*   `reservation-service` (Internal Business Service) listens at: `http://localhost:8082`
+*   `inventory-service` (Internal Core Service) listens at: `http://localhost:8081`
 *   PostgreSQL for Inventory exposed at port: `5431`
 *   PostgreSQL for Reservation exposed at port: `5432`
 *   Redis Coordinator exposed at port: `6379`
@@ -44,7 +46,7 @@ Once successfully started:
 
 ## 3. Public REST API Endpoints
 
-All actions are performed through the public entry point on the `reservation-service` (Port `8080`):
+All client requests are sent through the public unified edge gateway on the `api-gateway` (Port `8080`):
 
 ### 3.1. Create a Reservation (Reserve Stock)
 *   **API:** `POST http://localhost:8080/api/v1/reservations`
@@ -87,18 +89,15 @@ All actions are performed through the public entry point on the `reservation-ser
     }
     ```
 
-### 3.3. Get Current Stock for a SKU (Gateway Routed)
+### 3.3. Get Current Stock for a SKU (Gateway Routed & Path Rewritten)
 *   **API:** `GET http://localhost:8080/api/v1/inventory/{sku}`
 *   **Response (200 OK):**
     ```json
     {
-      "data": {
-        "sku": "A100",
-        "totalStock": 100,
-        "availableStock": 95,
-        "reservedStock": 5
-      },
-      "error": null
+      "sku": "A100",
+      "totalStock": 100,
+      "availableStock": 95,
+      "reservedStock": 5
     }
     ```
 
@@ -112,12 +111,14 @@ All actions are performed through the public entry point on the `reservation-ser
 
 ---
 
-## 4. Test Suite Execution (JUnit 5 & Testcontainers)
+## 4. Test Suite Execution (JUnit 5, MockMvc & Testcontainers)
 
-We have built a comprehensive and professional test suite:
-*   **State Pattern Tests:** Asserts all valid and invalid reservation lifecycle state guards (e.g. confirming a cancelled order throws `IllegalStateException`).
-*   **Service Unit Tests (Mocked - No Spring Context):** Pure unit tests running on high-speed mock environments without loading the heavy Spring Container context.
-*   **Integration Tests with Testcontainers (Postgres & Redis):** Launches actual, isolated PostgreSQL and Redis Docker containers to execute a concurrent multi-threaded race-condition test where two requests for 6 items are made against a stock of 10. Asserts exactly one succeeds and one is rejected.
+We have built a comprehensive and professional test suite of **25 tests**:
+*   **State Pattern Tests:** Asserts all valid and invalid reservation lifecycle state singleton guards.
+*   **Service Unit Tests (Mocked - No Spring Context):** Pure unit tests running on high-speed mock environments without loading the Spring Container context.
+*   **Controller Presentation Tests (MockMvc):** WebMvc tests in both services verifying payload validation (`@Valid`), error formats, and response envelopes.
+*   **Adapter Mapping Tests:** Validates mapping conversions between Domain models and JPA Entity structures.
+*   **Database Integration Tests with Testcontainers (Postgres & Redis):** Launches actual, isolated PostgreSQL and Redis Docker containers to execute a concurrent multi-threaded race-condition test where **10 threads concurrently** attempt to reserve 2 items each against a stock of 10. Asserts exactly 5 succeed and 5 fail, proving total safety against overselling under extreme parallel load.
 
 To run the complete test suite locally (H2 database for unit tests, Docker Testcontainers for integration tests):
 
