@@ -1,31 +1,15 @@
 package com.example.warehouse.reservation.application.dto;
 
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 import java.util.List;
 
-public class ReserveRequest {
-    private String orderId;
-    private List<ItemRequest> items;
+public record ReserveRequest(
+    @NotBlank(message = "Order ID cannot be blank")
+    String orderId,
 
-    public ReserveRequest() {}
-
-    public ReserveRequest(String orderId, List<ItemRequest> items) {
-        this.orderId = orderId;
-        this.items = items;
-    }
-
-    public String getOrderId() {
-        return orderId;
-    }
-
-    public void setOrderId(String orderId) {
-        this.orderId = orderId;
-    }
-
-    public List<ItemRequest> getItems() {
-        return items;
-    }
-
-    public void setItems(List<ItemRequest> items) {
-        this.items = items;
-    }
-}
+    @NotEmpty(message = "Items list cannot be empty")
+    @Valid
+    List<ItemRequest> items
+) {}

@@ -15,10 +15,12 @@ public class ReservationApplicationService {
 
     private final ReservationRepositoryPort reservationRepository;
     private final InventoryClient inventoryClient;
+    private final ReservationFactory reservationFactory;
 
-    public ReservationApplicationService(ReservationRepositoryPort reservationRepository, InventoryClient inventoryClient) {
+    public ReservationApplicationService(ReservationRepositoryPort reservationRepository, InventoryClient inventoryClient, ReservationFactory reservationFactory) {
         this.reservationRepository = reservationRepository;
         this.inventoryClient = inventoryClient;
+        this.reservationFactory = reservationFactory;
     }
 
     /**
@@ -43,7 +45,7 @@ public class ReservationApplicationService {
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public Reservation createPendingReservation(String orderId, Map<String, Integer> items) {
-        Reservation reservation = ReservationFactory.create(orderId, items);
+        Reservation reservation = reservationFactory.create(orderId, items);
         reservationRepository.save(reservation);
         return reservation;
     }
@@ -61,8 +63,12 @@ public class ReservationApplicationService {
         Reservation reservation = reservationRepository.findById(reservationId)
                 .orElseThrow(() -> new IllegalArgumentException("Reservation not found: " + reservationId));
         
-        // State Pattern delegation
-        reservation.confirm(inventoryClient);
+        // State Pattern delegation (pure domain logic)
+        reservation.confirm();
+        
+        // Invoke external client
+        inventoryClient.confirm(reservation.getItems());
+        
         reservationRepository.save(reservation);
     }
 
@@ -71,8 +77,12 @@ public class ReservationApplicationService {
         Reservation reservation = reservationRepository.findById(reservationId)
                 .orElseThrow(() -> new IllegalArgumentException("Reservation not found: " + reservationId));
         
-        // State Pattern delegation
-        reservation.cancel(inventoryClient);
+        // State Pattern delegation (pure domain logic)
+        reservation.cancel();
+        
+        // Invoke external client
+        inventoryClient.cancel(reservation.getItems());
+        
         reservationRepository.save(reservation);
     }
 

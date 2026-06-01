@@ -1,6 +1,7 @@
 package com.example.warehouse.reservation.infrastructure.repository;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import java.util.UUID;
 
-public interface JpaReservationRepository extends JpaRepository<ReservationEntity, String> {
+public interface JpaReservationRepository extends JpaRepository<ReservationEntity, UUID> {
 }

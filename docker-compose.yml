@@ -39,6 +39,24 @@ services:
     ports:
       - "6379:6379"
 
+  inventory-db-migration:
+    build:
+      context: ./database/inventory-db
+    container_name: inventory-db-migration
+    command: --url=jdbc:postgresql://postgres-inventory:5432/inventory_db --username=user --password=password --changelog-file=changelog/db.changelog-v1.sql update
+    depends_on:
+      postgres-inventory:
+        condition: service_healthy
+
+  reservation-db-migration:
+    build:
+      context: ./database/reservation-db
+    container_name: reservation-db-migration
+    command: --url=jdbc:postgresql://postgres-reservation:5432/reservation_db --username=user --password=password --changelog-file=changelog/db.changelog-v1.sql update
+    depends_on:
+      postgres-reservation:
+        condition: service_healthy
+
   inventory-service:
     build:
       context: .
@@ -54,6 +72,8 @@ services:
     depends_on:
       postgres-inventory:
         condition: service_healthy
+      inventory-db-migration:
+        condition: service_completed_successfully
       redis-distributed-lock:
         condition: service_started
 
@@ -71,6 +91,8 @@ services:
     depends_on:
       postgres-reservation:
         condition: service_healthy
+      reservation-db-migration:
+        condition: service_completed_successfully
       inventory-service:
         condition: service_started
 

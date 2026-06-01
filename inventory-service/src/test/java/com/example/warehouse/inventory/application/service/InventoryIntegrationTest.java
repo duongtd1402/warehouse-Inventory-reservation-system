@@ -46,6 +46,7 @@ class InventoryIntegrationTest {
         registry.add("spring.data.redis.host", redis::getHost);
         registry.add("spring.data.redis.port", () -> redis.getMappedPort(6379));
         registry.add("spring.liquibase.enabled", () -> "true");
+        registry.add("spring.liquibase.change-log", () -> "classpath:db/changelog/db.changelog-v1.sql");
     }
 
     @Autowired
@@ -62,8 +63,8 @@ class InventoryIntegrationTest {
     }
 
     @Test
-    void reserve_withTwoConcurrentRequestsExceedingStock_shouldHaveExactlyOneSuccessAndOneFailure() throws InterruptedException {
-        int numberOfThreads = 2;
+    void reserve_withTenConcurrentRequestsExceedingStock_shouldHaveExactlyFiveSuccessAndFiveFailures() throws InterruptedException {
+        int numberOfThreads = 10;
         ExecutorService executorService = Executors.newFixedThreadPool(numberOfThreads);
         CountDownLatch startLatch = new CountDownLatch(1);
         CountDownLatch doneLatch = new CountDownLatch(numberOfThreads);
@@ -76,7 +77,7 @@ class InventoryIntegrationTest {
             executorService.submit(() -> {
                 try {
                     startLatch.await(); // Synchronize thread start
-                    List<InventoryItemRequest> items = List.of(new InventoryItemRequest("A100", 6));
+                    List<InventoryItemRequest> items = List.of(new InventoryItemRequest("A100", 2));
                     inventoryApplicationService.reserve("RES-" + id, items);
                     successCount.incrementAndGet();
                 } catch (InsufficientStockException e) {
@@ -89,23 +90,23 @@ class InventoryIntegrationTest {
             });
         }
 
-        // Fire both threads simultaneously
+        // Fire all threads simultaneously
         startLatch.countDown();
         doneLatch.await(); // Wait for completion
 
         executorService.shutdown();
         executorService.awaitTermination(5, TimeUnit.SECONDS);
 
-        // Verification: Exactly one thread succeeded (reserving 6 items) and the other failed
-        assertEquals(1, successCount.get(), "Exactly one reservation should succeed");
-        assertEquals(1, failureCount.get(), "Exactly one reservation should fail");
+        // Verification: Exactly 5 threads succeeded (reserving 2 items each) and 5 failed
+        assertEquals(5, successCount.get(), "Exactly 5 reservations should succeed");
+        assertEquals(5, failureCount.get(), "Exactly 5 reservations should fail");
 
         // Verify DB State in the real PostgreSQL container
         Inventory finalInventory = inventoryRepository.findBySku("A100")
                 .orElseThrow(() -> new AssertionError("A100 inventory not found"));
         
         assertEquals(10, finalInventory.getTotalStock(), "Total stock should remain 10");
-        assertEquals(4, finalInventory.getAvailableStock(), "Available stock should be exactly 4 (10 - 6)");
-        assertEquals(6, finalInventory.getReservedStock(), "Reserved stock should be exactly 6");
+        assertEquals(0, finalInventory.getAvailableStock(), "Available stock should be exactly 0 (10 - 5*2)");
+        assertEquals(10, finalInventory.getReservedStock(), "Reserved stock should be exactly 10");
     }
 }

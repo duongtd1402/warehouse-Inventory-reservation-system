@@ -1,6 +1,8 @@
 package com.example.warehouse.reservation.application.service;
 
 import com.example.warehouse.reservation.application.client.InventoryClient;
+import com.example.warehouse.reservation.domain.factory.ReservationFactory;
+import com.example.warehouse.reservation.domain.factory.ReservationFactoryImpl;
 import com.example.warehouse.reservation.domain.model.Reservation;
 import com.example.warehouse.reservation.domain.model.ReservationItem;
 import com.example.warehouse.reservation.domain.model.ReservationStatus;
@@ -10,6 +12,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
@@ -27,6 +30,9 @@ class ReservationApplicationServiceTest {
 
     @Mock
     private InventoryClient inventoryClient;
+
+    @Spy
+    private ReservationFactory reservationFactory = new ReservationFactoryImpl();
 
     @InjectMocks
     private ReservationApplicationService reservationApplicationService;

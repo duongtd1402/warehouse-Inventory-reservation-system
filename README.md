@@ -47,7 +47,7 @@ Once successfully started:
 All actions are performed through the public entry point on the `reservation-service` (Port `8080`):
 
 ### 3.1. Create a Reservation (Reserve Stock)
-*   **API:** `POST http://localhost:8080/reservations`
+*   **API:** `POST http://localhost:8080/api/v1/reservations`
 *   **Request Body:**
     ```json
     {
@@ -61,8 +61,11 @@ All actions are performed through the public entry point on the `reservation-ser
 *   **Response (201 Created):**
     ```json
     {
-      "reservationId": "e0be634d-0907-45bb-bf53-d0ab5940f78c",
-      "status": "PENDING"
+      "data": {
+        "reservationId": "e0be634d-0907-45bb-bf53-d0ab5940f78c",
+        "status": "PENDING"
+      },
+      "error": null
     }
     ```
 
@@ -71,11 +74,16 @@ All actions are performed through the public entry point on the `reservation-ser
 *   **Response (200 OK):**
     ```json
     {
-      "id": "e0be634d-0907-45bb-bf53-d0ab5940f78c",
-      "orderId": "ORD-1001",
-      "status": "PENDING",
-      "createdAt": "2026-05-31T09:22:47.978267",
-      "items": [{ "sku": "A100", "quantity": 5 }]
+      "data": {
+        "id": "e0be634d-0907-45bb-bf53-d0ab5940f78c",
+        "orderId": "ORD-1001",
+        "status": "PENDING",
+        "createdAt": "2026-05-31T09:22:47.978267",
+        "items": [
+          { "sku": "A100", "quantity": 5 }
+        ]
+      },
+      "error": null
     }
     ```
 
@@ -84,20 +92,23 @@ All actions are performed through the public entry point on the `reservation-ser
 *   **Response (200 OK):**
     ```json
     {
-      "sku": "A100",
-      "totalStock": 100,
-      "availableStock": 95,
-      "reservedStock": 5
+      "data": {
+        "sku": "A100",
+        "totalStock": 100,
+        "availableStock": 95,
+        "reservedStock": 5
+      },
+      "error": null
     }
     ```
 
 ### 3.4. Confirm Reservation (Triggers physical stock deduction)
-*   **API:** `POST http://localhost:8080/reservations/{reservationId}/confirm`
-*   **Response (200 OK):** (Transitions status to `CONFIRMED`. `total_stock` and `reserved_stock` are decremented in the inventory service).
+*   **API:** `POST http://localhost:8080/api/v1/reservations/{reservationId}/confirm`
+*   **Response (200 OK):** (Transitions status to `CONFIRMED`. Returns updated Reservation details wrapped in ApiResponse).
 
 ### 3.5. Cancel Reservation (Releases reserved stock back to available)
-*   **API:** `POST http://localhost:8080/reservations/{reservationId}/cancel`
-*   **Response (200 OK):** (Transitions status to `CANCELLED`. `reserved_stock` is returned to `available_stock` in the inventory service).
+*   **API:** `POST http://localhost:8080/api/v1/reservations/{reservationId}/cancel`
+*   **Response (200 OK):** (Transitions status to `CANCELLED`. Returns updated Reservation details wrapped in ApiResponse).
 
 ---
 
@@ -118,3 +129,40 @@ To run the complete test suite locally (H2 database for unit tests, Docker Testc
 
 ## 5. In-Depth Architecture Design
 For a detailed analysis of our SOLID adherence, design patterns, database modeling and class diagrams, please refer to: [ARCHITECTURE.md](./ARCHITECTURE.md)
+
+---
+
+## 6. Architectural Trade-offs
+
+Every robust system is a result of intentional architectural trade-offs. The core trade-offs in this design are:
+
+1. **Microservices with Database-per-Service vs. Monolith**:
+   * *Trade-off:* Microservices enable independent scaling of inventory and reservation modules and guarantee database isolation (`inventory_db` on port 5431, `reservation_db` on port 5432). However, this introduces substantial operational complexity, deployment overhead, and networking latency (HTTP REST calls) compared to direct in-memory calls of a monolith.
+2. **Synchronous REST Communication (`RestClient`)**:
+   * *Trade-off:* Synchronous HTTP REST calls from `reservation-service` to `inventory-service` ensure immediate consistency—the customer knows instantly if their inventory reservation succeeded. The trade-off is tight coupling; if the inventory service experiences lag or goes down, it exhausts the thread pools of the reservation service, significantly limiting throughput.
+3. **Redis as a Single Point of Failure (SPOF) for Locking**:
+   * *Trade-off:* Redis distributed locking (via Redisson MultiLock) provides high performance and prevents overselling across parallel nodes. However, a single Redis instance is a Single Point of Failure. If Redis goes down, no locks can be acquired, paralyzing checkout operations.
+4. **Domain Purity (Clean Architecture) vs. Simplicity**:
+   * *Trade-off:* Keeping the core domain layer (`Reservation`, `ReservationState`) 100% pure and decoupled from infrastructure or application frameworks makes the domain highly testable and robust. However, coordinating domain changes and infrastructure-level outbound client calls requires additional delegation inside the application layer (`ReservationApplicationService`), adding minor boilerplate.
+
+---
+
+## 7. What Breaks at Scale & High-Performance Mitigations
+
+Under extreme production loads (e.g., flash sales with tens of thousands of requests per second), the current architecture will face bottlenecks. Here is what breaks and how we mitigate it:
+
+1. **REST Thread Exhaustion (Tomcat Thread Starvation)**:
+   * *What Breaks:* High concurrent synchronous HTTP calls block Tomcat threads in `reservation-service` while waiting for `inventory-service` responses.
+   * *Mitigation:* Transition to asynchronous event-driven communication using a message broker like **Apache Kafka** or **RabbitMQ** combined with the **Transactional Outbox Pattern** to decouple service lifecycles.
+2. **Redis Lock Throughput Limitations**:
+   * *What Breaks:* A single Redis node becomes a CPU/Network bottleneck under millions of lock requests per second.
+   * *Mitigation:* Deploy a **Redis Cluster** with keyspace sharding to distribute locking overhead across multiple master nodes.
+3. **Database Connection Pool Exhaustion (HikariCP)**:
+   * *What Breaks:* High concurrency exhausts the pool of available PostgreSQL connections, leading to query timeout errors.
+   * *Mitigation:* Implement read/write splitting with PostgreSQL read replicas, optimize connection pool sizing, and cache read-heavy static product info using Redis.
+4. **Cascading Failures (System Collapse)**:
+   * *What Breaks:* If the inventory service slows down, slow requests accumulate back to the reservation service, exhausting resources and causing a cascading system-wide outage.
+   * *Mitigation:* Implement a **Circuit Breaker** (e.g., using **Resilience4j**). Under persistent failure, the circuit opens to fail-fast or activate fallback mechanics, protecting system availability.
+5. **Abandoned Pending Reservations (Zombie Reservations)**:
+   * *What Breaks:* Users add items to their carts, reserving stock in a `PENDING` state, but never check out. This locks physical inventory indefinitely, resulting in lost sales.
+   * *Mitigation:* Introduce a **Reservation Expiration (TTL)** mechanism. Use a Time-To-Live (TTL) queue or a background scheduler to automatically expire old `PENDING` reservations (e.g., after 15 minutes) and release the reserved stock back to `available_stock`.

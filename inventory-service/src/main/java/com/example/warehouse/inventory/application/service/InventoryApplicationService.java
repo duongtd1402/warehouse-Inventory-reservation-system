@@ -24,15 +24,15 @@ public class InventoryApplicationService {
     public void reserve(String reservationId, List<InventoryItemRequest> items) {
         // Sort SKUs alphabetically to prevent deadlocks when locking multiple items
         List<String> sortedSkus = items.stream()
-                .map(InventoryItemRequest::getSku)
+                .map(InventoryItemRequest::sku)
                 .sorted()
                 .toList();
 
         lockService.executeWithLock(sortedSkus, () -> {
             for (InventoryItemRequest item : items) {
-                boolean success = inventoryRepository.tryReserveAtomic(item.getSku(), item.getQuantity());
+                boolean success = inventoryRepository.tryReserveAtomic(item.sku(), item.quantity());
                 if (!success) {
-                    throw new InsufficientStockException("Insufficient stock or product not found for SKU: " + item.getSku());
+                    throw new InsufficientStockException("Insufficient stock or product not found for SKU: " + item.sku());
                 }
             }
             return null;
@@ -42,15 +42,15 @@ public class InventoryApplicationService {
     @Transactional
     public void confirm(List<InventoryItemRequest> items) {
         List<String> sortedSkus = items.stream()
-                .map(InventoryItemRequest::getSku)
+                .map(InventoryItemRequest::sku)
                 .sorted()
                 .toList();
 
         lockService.executeWithLock(sortedSkus, () -> {
             for (InventoryItemRequest item : items) {
-                Inventory inventory = inventoryRepository.findBySku(item.getSku())
-                        .orElseThrow(() -> new IllegalArgumentException("SKU not found: " + item.getSku()));
-                inventory.confirm(item.getQuantity());
+                Inventory inventory = inventoryRepository.findBySku(item.sku())
+                        .orElseThrow(() -> new IllegalArgumentException("SKU not found: " + item.sku()));
+                inventory.confirm(item.quantity());
                 inventoryRepository.save(inventory);
             }
             return null;
@@ -60,15 +60,15 @@ public class InventoryApplicationService {
     @Transactional
     public void cancel(List<InventoryItemRequest> items) {
         List<String> sortedSkus = items.stream()
-                .map(InventoryItemRequest::getSku)
+                .map(InventoryItemRequest::sku)
                 .sorted()
                 .toList();
 
         lockService.executeWithLock(sortedSkus, () -> {
             for (InventoryItemRequest item : items) {
-                Inventory inventory = inventoryRepository.findBySku(item.getSku())
-                        .orElseThrow(() -> new IllegalArgumentException("SKU not found: " + item.getSku()));
-                inventory.cancel(item.getQuantity());
+                Inventory inventory = inventoryRepository.findBySku(item.sku())
+                        .orElseThrow(() -> new IllegalArgumentException("SKU not found: " + item.sku()));
+                inventory.cancel(item.quantity());
                 inventoryRepository.save(inventory);
             }
             return null;

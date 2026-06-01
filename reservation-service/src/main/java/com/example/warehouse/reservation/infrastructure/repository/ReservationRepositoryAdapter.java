@@ -7,6 +7,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 @Component
 public class ReservationRepositoryAdapter implements ReservationRepositoryPort {
@@ -19,17 +20,23 @@ public class ReservationRepositoryAdapter implements ReservationRepositoryPort {
 
     @Override
     public Optional<Reservation> findById(String id) {
-        return jpaReservationRepository.findById(id)
+        UUID uuid;
+        try {
+            uuid = UUID.fromString(id);
+        } catch (IllegalArgumentException e) {
+            return Optional.empty();
+        }
+
+        return jpaReservationRepository.findById(uuid)
                 .map(entity -> {
                     Reservation domain = new Reservation();
-                    domain.setId(entity.getId());
+                    domain.setId(entity.getId().toString());
                     domain.setOrderId(entity.getOrderId());
                     domain.setStatus(entity.getStatus());
                     domain.setCreatedAt(entity.getCreatedAt());
 
                     List<ReservationItem> domainItems = entity.getItems().stream()
                             .map(itemEntity -> new ReservationItem(
-                                    itemEntity.getId(),
                                     itemEntity.getSku(),
                                     itemEntity.getQuantity(),
                                     domain
@@ -42,8 +49,9 @@ public class ReservationRepositoryAdapter implements ReservationRepositoryPort {
 
     @Override
     public void save(Reservation reservation) {
+        UUID uuid = UUID.fromString(reservation.getId());
         ReservationEntity entity = new ReservationEntity(
-                reservation.getId(),
+                uuid,
                 reservation.getOrderId(),
                 reservation.getStatus(),
                 reservation.getCreatedAt()
@@ -51,10 +59,9 @@ public class ReservationRepositoryAdapter implements ReservationRepositoryPort {
 
         List<ReservationItemEntity> itemEntities = reservation.getItems().stream()
                 .map(domainItem -> new ReservationItemEntity(
-                        domainItem.getId(),
+                        entity,
                         domainItem.getSku(),
-                        domainItem.getQuantity(),
-                        entity
+                        domainItem.getQuantity()
                 ))
                 .toList();
         entity.setItems(itemEntities);

@@ -3,19 +3,18 @@ package com.example.warehouse.reservation.presentation.controller;
 import com.example.warehouse.reservation.application.dto.ReserveRequest;
 import com.example.warehouse.reservation.application.dto.ReserveResponse;
 import com.example.warehouse.reservation.application.service.ReservationApplicationService;
+import com.example.warehouse.reservation.presentation.dto.ApiResponse;
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
 @RestController
+@RequestMapping("/api/v1")
 public class ReservationController {
 
     private final ReservationApplicationService reservationService;
@@ -25,53 +24,58 @@ public class ReservationController {
     }
 
     @PostMapping("/reservations")
-    public ResponseEntity<ReserveResponse> reserve(@RequestBody ReserveRequest request) {
-        Map<String, Integer> itemsMap = request.getItems().stream()
+    public ResponseEntity<ApiResponse<ReserveResponse>> reserve(@Valid @RequestBody ReserveRequest request) {
+        Map<String, Integer> itemsMap = request.items().stream()
                 .collect(Collectors.toMap(
-                        com.example.warehouse.reservation.application.dto.ItemRequest::getSku,
-                        com.example.warehouse.reservation.application.dto.ItemRequest::getQuantity
+                        com.example.warehouse.reservation.application.dto.ItemRequest::sku,
+                        com.example.warehouse.reservation.application.dto.ItemRequest::quantity
                 ));
 
-        String reservationId = reservationService.reserve(request.getOrderId(), itemsMap);
+        String reservationId = reservationService.reserve(request.orderId(), itemsMap);
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(new ReserveResponse(reservationId, "PENDING"));
+                .body(ApiResponse.success(new ReserveResponse(reservationId, "PENDING")));
     }
 
     @PostMapping("/reservations/{id}/confirm")
-    public ResponseEntity<Void> confirm(@PathVariable("id") String id) {
+    public ResponseEntity<ApiResponse<ReservationDetailsDto>> confirm(@PathVariable("id") String id) {
         reservationService.confirm(id);
-        return ResponseEntity.ok().build();
+        com.example.warehouse.reservation.domain.model.Reservation reservation = reservationService.getReservation(id)
+                .orElseThrow(() -> new IllegalArgumentException("Reservation not found with ID: " + id));
+        return ResponseEntity.ok(ApiResponse.success(mapToDetailsDto(reservation)));
     }
 
     @PostMapping("/reservations/{id}/cancel")
-    public ResponseEntity<Void> cancel(@PathVariable("id") String id) {
+    public ResponseEntity<ApiResponse<ReservationDetailsDto>> cancel(@PathVariable("id") String id) {
         reservationService.cancel(id);
-        return ResponseEntity.ok().build();
-    }
-
-    @org.springframework.web.bind.annotation.GetMapping("/api/v1/reservations/{id}")
-    public ResponseEntity<ReservationDetailsDto> getReservation(@PathVariable("id") String id) {
         com.example.warehouse.reservation.domain.model.Reservation reservation = reservationService.getReservation(id)
                 .orElseThrow(() -> new IllegalArgumentException("Reservation not found with ID: " + id));
+        return ResponseEntity.ok(ApiResponse.success(mapToDetailsDto(reservation)));
+    }
 
+    @GetMapping("/reservations/{id}")
+    public ResponseEntity<ApiResponse<ReservationDetailsDto>> getReservation(@PathVariable("id") String id) {
+        com.example.warehouse.reservation.domain.model.Reservation reservation = reservationService.getReservation(id)
+                .orElseThrow(() -> new IllegalArgumentException("Reservation not found with ID: " + id));
+        return ResponseEntity.ok(ApiResponse.success(mapToDetailsDto(reservation)));
+    }
+
+    @GetMapping("/inventory/{sku}")
+    public ResponseEntity<ApiResponse<com.example.warehouse.reservation.application.dto.InventoryStockDto>> getStock(@PathVariable("sku") String sku) {
+        com.example.warehouse.reservation.application.dto.InventoryStockDto stock = reservationService.getStock(sku);
+        return ResponseEntity.ok(ApiResponse.success(stock));
+    }
+
+    private ReservationDetailsDto mapToDetailsDto(com.example.warehouse.reservation.domain.model.Reservation reservation) {
         List<ReservationItemDto> itemDtos = reservation.getItems().stream()
                 .map(item -> new ReservationItemDto(item.getSku(), item.getQuantity()))
                 .toList();
-
-        ReservationDetailsDto response = new ReservationDetailsDto(
+        return new ReservationDetailsDto(
                 reservation.getId(),
                 reservation.getOrderId(),
                 reservation.getStatus().name(),
                 reservation.getCreatedAt(),
                 itemDtos
         );
-        return ResponseEntity.ok(response);
-    }
-
-    @org.springframework.web.bind.annotation.GetMapping("/api/v1/inventory/{sku}")
-    public ResponseEntity<com.example.warehouse.reservation.application.dto.InventoryStockDto> getStock(@PathVariable("sku") String sku) {
-        com.example.warehouse.reservation.application.dto.InventoryStockDto stock = reservationService.getStock(sku);
-        return ResponseEntity.ok(stock);
     }
 
     // Response records for the public API

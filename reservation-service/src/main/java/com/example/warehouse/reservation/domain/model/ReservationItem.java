@@ -1,7 +1,6 @@
 package com.example.warehouse.reservation.domain.model;
 
 public class ReservationItem {
-    private Long id;
     private String sku;
     private int quantity;
     private Reservation reservation;
@@ -12,21 +11,6 @@ public class ReservationItem {
         this.sku = sku;
         this.quantity = quantity;
         this.reservation = reservation;
-    }
-
-    public ReservationItem(Long id, String sku, int quantity, Reservation reservation) {
-        this.id = id;
-        this.sku = sku;
-        this.quantity = quantity;
-        this.reservation = reservation;
-    }
-
-    public Long getId() {
-        return id;
-    }
-
-    public void setId(Long id) {
-        this.id = id;
     }
 
     public String getSku() {

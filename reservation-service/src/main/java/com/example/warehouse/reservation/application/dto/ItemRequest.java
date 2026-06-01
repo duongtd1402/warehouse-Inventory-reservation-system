@@ -1,29 +1,12 @@
 package com.example.warehouse.reservation.application.dto;
 
-public class ItemRequest {
-    private String sku;
-    private int quantity;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
 
-    public ItemRequest() {}
+public record ItemRequest(
+    @NotBlank(message = "SKU cannot be blank")
+    String sku,
 
-    public ItemRequest(String sku, int quantity) {
-        this.sku = sku;
-        this.quantity = quantity;
-    }
-
-    public String getSku() {
-        return sku;
-    }
-
-    public void setSku(String sku) {
-        this.sku = sku;
-    }
-
-    public int getQuantity() {
-        return quantity;
-    }
-
-    public void setQuantity(int quantity) {
-        this.quantity = quantity;
-    }
-}
+    @Min(value = 1, message = "Quantity must be at least 1")
+    int quantity
+) {}

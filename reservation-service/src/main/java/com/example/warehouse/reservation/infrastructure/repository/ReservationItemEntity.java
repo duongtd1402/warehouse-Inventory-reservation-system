@@ -3,46 +3,35 @@ package com.example.warehouse.reservation.infrastructure.repository;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.IdClass;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
 @Entity
 @Table(name = "reservation_items")
+@IdClass(ReservationItemId.class)
 public class ReservationItemEntity {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "reservation_id", nullable = false)
+    private ReservationEntity reservation;
 
+    @Id
     @Column(nullable = false)
     private String sku;
 
     @Column(nullable = false)
     private int quantity;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "reservation_id", nullable = false)
-    private ReservationEntity reservation;
-
     public ReservationItemEntity() {}
 
-    public ReservationItemEntity(Long id, String sku, int quantity, ReservationEntity reservation) {
-        this.id = id;
+    public ReservationItemEntity(ReservationEntity reservation, String sku, int quantity) {
+        this.reservation = reservation;
         this.sku = sku;
         this.quantity = quantity;
-        this.reservation = reservation;
-    }
-
-    public Long getId() {
-        return id;
-    }
-
-    public void setId(Long id) {
-        this.id = id;
     }
 
     public String getSku() {

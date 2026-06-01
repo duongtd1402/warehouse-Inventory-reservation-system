@@ -12,11 +12,13 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class ReservationFactoryTest {
 
+    private final ReservationFactory reservationFactory = new ReservationFactoryImpl();
+
     @Test
     void create_withValidInput_shouldSucceed() {
         Map<String, Integer> items = Map.of("A100", 5, "B200", 10);
 
-        Reservation reservation = ReservationFactory.create("ORD-1001", items);
+        Reservation reservation = reservationFactory.create("ORD-1001", items);
 
         assertNotNull(reservation.getId());
         assertEquals("ORD-1001", reservation.getOrderId());
@@ -30,28 +32,28 @@ class ReservationFactoryTest {
     @Test
     void create_withNullOrderId_shouldThrowException() {
         Map<String, Integer> items = Map.of("A100", 5);
-        assertThrows(IllegalArgumentException.class, () -> ReservationFactory.create(null, items));
+        assertThrows(IllegalArgumentException.class, () -> reservationFactory.create(null, items));
     }
 
     @Test
     void create_withEmptyOrderId_shouldThrowException() {
         Map<String, Integer> items = Map.of("A100", 5);
-        assertThrows(IllegalArgumentException.class, () -> ReservationFactory.create("  ", items));
+        assertThrows(IllegalArgumentException.class, () -> reservationFactory.create("  ", items));
     }
 
     @Test
     void create_withNullItems_shouldThrowException() {
-        assertThrows(IllegalArgumentException.class, () -> ReservationFactory.create("ORD-1001", null));
+        assertThrows(IllegalArgumentException.class, () -> reservationFactory.create("ORD-1001", null));
     }
 
     @Test
     void create_withEmptyItems_shouldThrowException() {
-        assertThrows(IllegalArgumentException.class, () -> ReservationFactory.create("ORD-1001", Collections.emptyMap()));
+        assertThrows(IllegalArgumentException.class, () -> reservationFactory.create("ORD-1001", Collections.emptyMap()));
     }
 
     @Test
     void create_withNegativeQuantity_shouldThrowException() {
         Map<String, Integer> items = Map.of("A100", -5);
-        assertThrows(IllegalArgumentException.class, () -> ReservationFactory.create("ORD-1001", items));
+        assertThrows(IllegalArgumentException.class, () -> reservationFactory.create("ORD-1001", items));
     }
 }

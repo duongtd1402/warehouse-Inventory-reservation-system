@@ -12,7 +12,10 @@ CREATE TABLE inventory (
     available_stock INT NOT NULL DEFAULT 0,
     reserved_stock INT NOT NULL DEFAULT 0,
     version BIGINT NOT NULL DEFAULT 0,
-    FOREIGN KEY (sku) REFERENCES products(sku)
+    FOREIGN KEY (sku) REFERENCES products(sku),
+    CONSTRAINT chk_total_stock CHECK (total_stock >= 0),
+    CONSTRAINT chk_available_stock CHECK (available_stock >= 0),
+    CONSTRAINT chk_reserved_stock CHECK (reserved_stock >= 0)
 );
 
 --changeset duongtd:2-seed-inventory-data

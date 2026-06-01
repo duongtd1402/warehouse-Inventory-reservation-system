@@ -1,31 +1,15 @@
 package com.example.warehouse.inventory.application.dto;
 
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 import java.util.List;
 
-public class InventoryReserveRequest {
-    private String reservationId;
-    private List<InventoryItemRequest> items;
+public record InventoryReserveRequest(
+    @NotBlank(message = "Reservation ID cannot be blank")
+    String reservationId,
 
-    public InventoryReserveRequest() {}
-
-    public InventoryReserveRequest(String reservationId, List<InventoryItemRequest> items) {
-        this.reservationId = reservationId;
-        this.items = items;
-    }
-
-    public String getReservationId() {
-        return reservationId;
-    }
-
-    public void setReservationId(String reservationId) {
-        this.reservationId = reservationId;
-    }
-
-    public List<InventoryItemRequest> getItems() {
-        return items;
-    }
-
-    public void setItems(List<InventoryItemRequest> items) {
-        this.items = items;
-    }
-}
+    @NotEmpty(message = "Items list cannot be empty")
+    @Valid
+    List<InventoryItemRequest> items
+) {}

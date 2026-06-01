@@ -1,6 +1,5 @@
 package com.example.warehouse.reservation.domain.model;
 
-import com.example.warehouse.reservation.application.client.InventoryClient;
 import com.example.warehouse.reservation.domain.state.ReservationState;
 import com.example.warehouse.reservation.domain.state.PendingState;
 import com.example.warehouse.reservation.domain.state.ConfirmedState;
@@ -19,18 +18,18 @@ public class Reservation {
 
     public Reservation() {}
 
-    public void confirm(InventoryClient inventoryClient) {
+    public void confirm() {
         if (state == null) {
             throw new IllegalStateException("Reservation state is not initialized.");
         }
-        state.confirm(this, inventoryClient);
+        state.confirm(this);
     }
 
-    public void cancel(InventoryClient inventoryClient) {
+    public void cancel() {
         if (state == null) {
             throw new IllegalStateException("Reservation state is not initialized.");
         }
-        state.cancel(this, inventoryClient);
+        state.cancel(this);
     }
 
     public ReservationStatus getStatus() {
@@ -40,9 +39,9 @@ public class Reservation {
     public void setStatus(ReservationStatus status) {
         if (status == null) return;
         switch (status) {
-            case PENDING -> this.state = new PendingState();
-            case CONFIRMED -> this.state = new ConfirmedState();
-            case CANCELLED -> this.state = new CancelledState();
+            case PENDING -> this.state = PendingState.INSTANCE;
+            case CONFIRMED -> this.state = ConfirmedState.INSTANCE;
+            case CANCELLED -> this.state = CancelledState.INSTANCE;
         }
     }
 
